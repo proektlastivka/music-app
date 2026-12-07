@@ -123,20 +123,29 @@ function isNewer(a, b) {
   }
   return false;
 }
+// Читаємо сторінки github.com, а не api.github.com: на API є ліміт 60 запитів на годину з IP.
+async function latestRelease() {
+  const H = { 'User-Agent': 'Mozilla/5.0 music-app' };
+  const page = await fetch(`https://github.com/${REPO}/releases/latest`, { headers: H });
+  if (!page.ok) throw new Error('GitHub відповів ' + page.status);
+  const m = (await page.text()).match(new RegExp(`/${REPO}/releases/tag/([^"?#<\\s]+)`));
+  if (!m) throw new Error('Не знайдено останній реліз');
+  const tag = m[1];
+  const ex = await fetch(`https://github.com/${REPO}/releases/expanded_assets/${tag}`, { headers: H });
+  const html = ex.ok ? await ex.text() : '';
+  const files = [...html.matchAll(new RegExp(`href="/${REPO}/releases/download/${tag}/([^"?#]+)"`, 'g'))].map(x => x[1]);
+  return { tag, files };
+}
 ipcMain.handle('upd:check', async () => {
-  const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-    headers: { 'User-Agent': 'music-app', Accept: 'application/vnd.github+json' }
-  });
-  if (!r.ok) throw new Error('GitHub відповів ' + r.status);
-  const rel = await r.json();
-  const latest = String(rel.tag_name || '').replace(/^v/, '');
-  const asset = (rel.assets || []).find(a => /\.exe$/i.test(a.name));
+  const { tag, files } = await latestRelease();
+  const latest = tag.replace(/^v/, '');
+  const exe = files.find(f => /\.exe$/i.test(decodeURIComponent(f)));
   const current = app.getVersion();
   return {
     current, latest,
-    hasUpdate: !!asset && isNewer(latest, current),
-    url: asset ? asset.browser_download_url : '',
-    name: asset ? asset.name : ''
+    hasUpdate: !!exe && isNewer(latest, current),
+    url: exe ? `https://github.com/${REPO}/releases/download/${tag}/${exe}` : '',
+    name: exe ? decodeURIComponent(exe) : ''
   };
 });
 ipcMain.handle('upd:install', async (_e, { url, name }) => {

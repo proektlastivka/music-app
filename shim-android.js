@@ -103,13 +103,17 @@
     },
 
     checkUpdate: async () => {
-      const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-        headers: { Accept: 'application/vnd.github+json' }
-      });
-      if (!r.ok) throw new Error('GitHub відповів ' + r.status);
-      const rel = await r.json();
-      const latest = String(rel.tag_name || '').replace(/^v/, '');
-      const asset = (rel.assets || []).find(a => /\.apk$/i.test(a.name));
+      // Читаємо сторінки github.com, а не api.github.com: на API є ліміт запитів з IP
+      const page = await fetch(`https://github.com/${REPO}/releases/latest`);
+      if (!page.ok) throw new Error('GitHub відповів ' + page.status);
+      const m = (await page.text()).match(new RegExp(`/${REPO}/releases/tag/([^"?#<\\s]+)`));
+      if (!m) throw new Error('Не знайдено останній реліз');
+      const tag = m[1];
+      const ex = await fetch(`https://github.com/${REPO}/releases/expanded_assets/${tag}`);
+      const html = ex.ok ? await ex.text() : '';
+      const files = [...html.matchAll(new RegExp(`href="/${REPO}/releases/download/${tag}/([^"?#]+)"`, 'g'))].map(x => x[1]);
+      const latest = tag.replace(/^v/, '');
+      const apk = files.find(f => /\.apk$/i.test(decodeURIComponent(f)));
       const isNewer = (a, b) => {
         const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
         for (let i = 0; i < 3; i++) {
@@ -120,9 +124,9 @@
       };
       return {
         current: APP_VERSION, latest,
-        hasUpdate: !!asset && isNewer(latest, APP_VERSION),
-        url: asset ? asset.browser_download_url : '',
-        name: asset ? asset.name : ''
+        hasUpdate: !!apk && isNewer(latest, APP_VERSION),
+        url: apk ? `https://github.com/${REPO}/releases/download/${tag}/${apk}` : '',
+        name: apk ? decodeURIComponent(apk) : ''
       };
     },
 
