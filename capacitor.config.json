@@ -1,0 +1,8 @@
+{
+  "appId": "com.proektlastivka.music",
+  "appName": "Music",
+  "webDir": "www",
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}

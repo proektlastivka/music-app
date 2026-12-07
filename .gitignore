@@ -1,0 +1,10 @@
+node_modules/
+dist/
+www/
+android/app/build/
+android/build/
+android/.gradle/
+android/.idea/
+android/local.properties
+android/app/src/main/assets/
+*.log

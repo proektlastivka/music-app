@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: 'unsafe-inline' 'unsafe-eval' data: blob:;">
+<title>Music</title>
+<style>
+:root{--bg:#0f0f0f;--panel:#181818;--hi:#282828;--txt:#fff;--sub:#aaa;--red:#ff0033}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;background:var(--panel)}
+header h1{font-size:18px;margin:0 auto 0 0;white-space:nowrap}
+header #q{flex:1;min-width:160px;max-width:420px;padding:8px 12px;border-radius:18px;border:1px solid #333;background:#0b0b0b;color:#fff}
+.chk{color:var(--sub);font-size:14px;display:flex;gap:4px;align-items:center}
+button{font:inherit;background:var(--hi);color:#fff;border:0;border-radius:18px;padding:8px 14px;cursor:pointer}
+button:hover{filter:brightness(1.2)}
+button.primary{background:var(--red)}
+button.on{background:#fff;color:#000}
+button:disabled{opacity:.4;cursor:default}
+#nav{display:flex;gap:8px;padding:10px 14px 0}
+#main{flex:1;overflow:auto;padding:12px 14px 160px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
+.top h2{margin:6px 0;font-size:22px}
+.list{display:flex;flex-direction:column}
+.row{display:flex;gap:12px;align-items:center;padding:8px;border-radius:8px;cursor:pointer}
+.row:hover{background:var(--hi)}
+.row.cur{color:var(--red)}
+.row img{width:56px;height:42px;object-fit:cover;border-radius:6px;flex:none;background:#333}
+.row .t{flex:1;min-width:0}
+.row .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .n{color:var(--sub);width:28px;text-align:right;flex:none;font-size:13px}
+.s{color:var(--sub);font-size:13px}
+.msg{color:var(--sub);padding:30px 10px;text-align:center;line-height:1.6}
+.err{color:#ff7b7b}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--hi);display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:10px 14px}
+#bar .now{flex:1;min-width:180px}
+#bar .now div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bar .ctl{display:flex;gap:6px;align-items:center}
+#bar .vol{display:flex;gap:6px;align-items:center;color:var(--sub)}
+.seekrow{width:100%;display:flex;gap:10px;align-items:center}
+#seek{flex:1}
+#tm{color:var(--sub);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#yt-wrap{position:fixed;left:-9999px;top:0;width:200px;height:200px}
+#toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:10px;z-index:9;max-width:90vw}
+#setup{max-width:600px;margin:30px auto;padding:0 16px;overflow:auto;height:100%}
+.card{background:var(--panel);padding:22px;border-radius:12px;line-height:1.55}
+.card input{width:100%;padding:9px;border-radius:8px;border:1px solid #333;background:#0b0b0b;color:#fff;margin:6px 0 10px}
+.card a{color:#6ab0ff}
+code{background:#222;padding:1px 5px;border-radius:4px;word-break:break-all}
+#app{display:flex;flex-direction:column;flex:1;min-height:0}
+</style>
+</head>
+<body>
+
+<!-- Налаштування (один раз) -->
+<div id="setup" hidden>
+  <div class="card">
+    <h2>Підключіть ваш YouTube-акаунт</h2>
+    <p>Одноразове налаштування. Дані зберігаються лише на вашому комп'ютері (секрет зашифровано).</p>
+    <ol>
+      <li>У <a href="https://console.cloud.google.com/" target="_blank">Google Cloud Console</a> увімкніть <b>YouTube Data API v3</b> (APIs &amp; Services → Library).</li>
+      <li>Створіть OAuth client (Credentials → Create credentials → OAuth client ID): для ПК тип <b>Desktop app</b>, для Android тип <b>TVs and Limited Input devices</b>.</li>
+      <li>Скопіюйте <b>Client ID</b> і <b>Client secret</b> сюди.</li>
+    </ol>
+    <label class="s">Client ID</label>
+    <input type="text" id="cidIn" placeholder="xxxxxxxx.apps.googleusercontent.com">
+    <label class="s">Client secret</label>
+    <input type="password" id="secIn" placeholder="GOCSPX-...">
+    <button class="primary" id="saveCfg">Зберегти і продовжити</button>
+  </div>
+</div>
+
+<!-- Основний застосунок -->
+<div id="app" hidden>
+  <header>
+    <h1>🎵 Music</h1>
+    <input type="text" id="q" placeholder="Пошук музики на YouTube">
+    <button id="sb">Знайти</button>
+    <label class="chk"><input type="checkbox" id="mo" checked> Тільки музика</label>
+    <button id="updBtn" title="Перевірити оновлення">⬇ Оновити</button>
+    <button id="out">Вийти</button>
+    <button id="cfgBtn" title="Налаштування">⚙</button>
+  </header>
+  <nav id="nav">
+    <button data-v="likes">❤ Лайки</button>
+    <button data-v="pls">📂 Плейлисти</button>
+  </nav>
+  <main id="main"></main>
+
+  <div id="bar">
+    <div class="now"><div id="nt">Нічого не грає</div><div class="s" id="nc"></div></div>
+    <div class="ctl">
+      <button id="sh" title="Перемішати">🔀</button>
+      <button id="pv" disabled title="Попередня">⏮</button>
+      <button id="pp" class="primary" title="Пауза / відтворити">▶</button>
+      <button id="nx" disabled title="Наступна">⏭</button>
+      <button id="rp" title="Повтор">⟳</button>
+    </div>
+    <div class="vol">🔊 <input type="range" id="vol" min="0" max="100" value="80"></div>
+    <div class="seekrow"><input type="range" id="seek" min="0" max="100" value="0" step="1"><span id="tm">0:00 / 0:00</span></div>
+  </div>
+</div>
+
+<!-- Невидимий офіційний плеєр YouTube (тільки аудіо) -->
+<div id="yt-wrap"><div id="yt"></div></div>
+<div id="toast" hidden></div>
+
+<script src="shim-android.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dec = s => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+let player = null, playerReady = false;
+let queue = [], visible = [], idx = -1, shuffle = false, repeat = 0, seeking = false;
+let view = 'likes', curPl = null, lastSearch = null;
+let cache = { likes: null, pls: null, plt: {} };
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, 4000);
+}
+
+/* ---------- Екрани ---------- */
+async function render() {
+  const cfg = await ytapp.getCfg();
+  if (!cfg.client_id || !cfg.hasSecret) return showSetup(cfg.client_id);
+  $('setup').hidden = true;
+  $('app').hidden = false;
+  if (!cfg.signedIn) return loginPrompt(false);
+  loadView();
+}
+function showSetup(cid = '') {
+  $('setup').hidden = false; $('app').hidden = true;
+  $('cidIn').value = cid;
+}
+function loginPrompt(expired) {
+  $('main').innerHTML = `<div class="msg">${expired ? 'Сесія YouTube закінчилась.<br>' : ''}Увійдіть з Google, щоб бачити ваші лайки та плейлисти.<br>
+    <small>Відкриється браузер лише для першого входу.</small><br><br>
+    <button class="primary" id="si">Увійти з Google</button></div>`;
+  $('si').onclick = signIn;
+}
+async function signIn() {
+  try { await ytapp.login(); toast('Вхід виконано'); render(); }
+  catch (e) { toast(e.message === 'NO_CONFIG' ? 'Спершу налаштуйте Client ID і secret' : 'Не вдалося увійти: ' + e.message); }
+}
+
+/* ---------- YouTube Data API (токен береться з головного процесу) ---------- */
+async function api(path, params = {}) {
+  const tok = await ytapp.token();           // кидає помилку з 'AUTH', якщо вхід треба повторити
+  const url = new URL('https://www.googleapis.com/youtube/v3/' + path);
+  for (const [k, v] of Object.entries(params))
+    if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
+  const r = await fetch(url, { headers: { Authorization: 'Bearer ' + tok } });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) throw new Error('AUTH');
+  if (!r.ok) throw new Error(j.error?.message || ('Помилка YouTube API: ' + r.status));
+  return j;
+}
+async function fetchAll(path, params, max) {
+  let out = [], tok;
+  do {
+    const j = await api(path, { ...params, pageToken: tok });
+    out.push(...(j.items || []));
+    tok = j.nextPageToken;
+  } while (tok && out.length < max);
+  return out.slice(0, max);
+}
+const thumbOf = s => s?.thumbnails?.medium?.url || s?.thumbnails?.default?.url || '';
+function toTracks(items) {
+  return items
+    .filter(i => i.snippet?.resourceId?.videoId && !['Deleted video', 'Private video'].includes(i.snippet.title))
+    .map(i => ({
+      id: i.snippet.resourceId.videoId,
+      title: i.snippet.title,
+      channel: i.snippet.videoOwnerChannelTitle || i.snippet.channelTitle || '',
+      thumb: thumbOf(i.snippet)
+    }));
+}
+async function enrich(tracks) {
+  const map = new Map(tracks.map(t => [t.id, t]));
+  const ids = [...map.keys()];
+  for (let i = 0; i < ids.length; i += 50) {
+    const j = await api('videos', { part: 'snippet,status', id: ids.slice(i, i + 50).join(',') });
+    for (const v of j.items || []) {
+      const t = map.get(v.id);
+      if (!t) continue;
+      t.music = v.snippet.categoryId === '10';   // 10 = Music
+      t.ok = !!v.status.embeddable;
+      t.title = v.snippet.title;
+      t.channel = v.snippet.channelTitle;
+      t.thumb = thumbOf(v.snippet) || t.thumb;
+    }
+  }
+  for (const t of tracks) if (t.ok === undefined) { t.ok = false; t.music = false; }
+  return tracks;
+}
+async function loadLikes() {
+  const ch = await api('channels', { part: 'contentDetails', mine: 'true' });
+  const pid = ch.items?.[0]?.contentDetails?.relatedPlaylists?.likes;
+  if (!pid) throw new Error('Не знайшов список лайків (можливо, вони приховані в налаштуваннях YouTube).');
+  return toTracks(await fetchAll('playlistItems', { part: 'snippet', playlistId: pid, maxResults: 50 }, 500));
+}
+async function loadPlaylists() {
+  const items = await fetchAll('playlists', { part: 'snippet,contentDetails', mine: 'true', maxResults: 50 }, 200);
+  return items.map(p => ({ id: p.id, title: p.snippet.title, count: p.contentDetails?.itemCount ?? '', thumb: thumbOf(p.snippet) }));
+}
+
+/* ---------- Відображення ---------- */
+const vis = t => t.ok === true && (!$('mo').checked || t.music === true);
+const curId = () => (idx >= 0 && queue[idx]) ? queue[idx].id : null;
+
+function authOrErr(e) {
+  if (String(e.message).includes('AUTH')) loginPrompt(true);
+  else if (String(e.message).includes('NO_CONFIG')) showSetup();
+  else $('main').innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+}
+async function loadView() {
+  $('main').innerHTML = '<div class="msg">Завантаження…</div>';
+  try {
+    if (view === 'likes') {
+      cache.likes ||= await enrich(await loadLikes());
+      tracksView(cache.likes, 'Лайкнуті відео');
+    } else if (curPl) {
+      cache.plt[curPl.id] ||= await enrich(toTracks(await fetchAll('playlistItems', { part: 'snippet', playlistId: curPl.id, maxResults: 50 }, 500)));
+      tracksView(cache.plt[curPl.id], curPl.title, true);
+    } else {
+      cache.pls ||= await loadPlaylists();
+      plsView();
+    }
+  } catch (e) { authOrErr(e); }
+}
+function setTab() {
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+}
+function tracksView(all, title, back) {
+  visible = all.filter(vis);
+  const list = visible, n = list.length;
+  $('main').innerHTML = `<div class="top">${back ? '<button id="back">← Назад до плейлистів</button>' : ''}
+    <h2>${esc(title)}</h2>
+    <div class="tabs">
+      <button class="primary" id="pa" ${n ? '' : 'disabled'}>▶ Грати всі (${n})</button>
+      <button id="sf" ${n ? '' : 'disabled'}>🔀 Перемішати</button>
+    </div></div><div class="list" id="lst"></div>`;
+  const L = $('lst');
+  if (!n) L.innerHTML = `<div class="msg">Нічого не знайдено${$('mo').checked ? '. Вимкніть «Тільки музика», щоб бачити всі відео.' : '.'}</div>`;
+  list.forEach((t, i) => L.appendChild(rowEl(list, t, i)));
+  if (n) {
+    $('pa').onclick = () => play(list, 0, false);
+    $('sf').onclick = () => play(list, 0, true);
+  }
+  if (back) $('back').onclick = () => { curPl = null; loadView(); };
+  markRows();
+}
+function rowEl(list, t, i) {
+  const d = document.createElement('div');
+  d.className = 'row'; d.dataset.id = t.id;
+  d.innerHTML = `<span class="n">${i + 1}</span><img src="${esc(t.thumb)}" alt=""><div class="t"><div>${esc(t.title)}</div><div class="s">${esc(t.channel)}</div></div>`;
+  d.onclick = () => play(list, i, false);
+  return d;
+}
+function plsView() {
+  $('main').innerHTML = '<div class="top"><h2>Ваші плейлисти</h2></div><div class="list" id="lst"></div>';
+  const L = $('lst');
+  if (!cache.pls.length) L.innerHTML = '<div class="msg">Плейлистів немає.</div>';
+  cache.pls.forEach(p => {
+    const d = document.createElement('div');
+    d.className = 'row';
+    d.innerHTML = `<img src="${esc(p.thumb)}" alt=""><div class="t"><div>${esc(p.title)}</div><div class="s">${esc(p.count)} відео</div></div>`;
+    d.onclick = () => { curPl = p; loadView(); };
+    L.appendChild(d);
+  });
+}
+function markRows() {
+  document.querySelectorAll('.row[data-id]').forEach(r => r.classList.toggle('cur', r.dataset.id === curId()));
+}
+async function doSearch(q) {
+  q = q.trim(); if (!q) return;
+  lastSearch = q;
+  $('main').innerHTML = '<div class="msg">Пошук…</div>';
+  try {
+    const j = await api('search', {
+      part: 'snippet', type: 'video', q, maxResults: 25,
+      videoCategoryId: $('mo').checked ? '10' : undefined
+    });
+    const tr = (j.items || []).filter(i => i.id?.videoId).map(i => ({
+      id: i.id.videoId, title: dec(i.snippet.title), channel: dec(i.snippet.channelTitle),
+      thumb: thumbOf(i.snippet), ok: true, music: true
+    }));
+    tracksView(tr, 'Пошук: ' + q);
+  } catch (e) { authOrErr(e); }
+}
+
+/* ---------- Плеєр ---------- */
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player('yt', {
+    height: '200', width: '200',
+    playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
+    events: {
+      onReady: () => { playerReady = true; player.setVolume(+$('vol').value); setInterval(tick, 400); },
+      onStateChange: onState,
+      onError: e => { toast('Не відтворюється (код ' + e.data + ')'); if (queue.length > 1) setTimeout(next, 1000); }
+    }
+  });
+}
+function onState(e) {
+  const S = YT.PlayerState;
+  $('pp').textContent = e.data === S.PLAYING ? '⏸' : '▶';
+  if (e.data === S.ENDED) { if (repeat === 2) playAt(idx); else next(); }
+}
+function play(list, i, shuf) {
+  if (!list.length) return;
+  queue = list.slice();
+  if (shuf) {
+    for (let k = queue.length - 1; k > 0; k--) { const j = Math.random() * (k + 1) | 0; [queue[k], queue[j]] = [queue[j], queue[k]]; }
+    i = 0;
+  }
+  playAt(i);
+}
+function playAt(i) {
+  if (!playerReady) { toast('Плеєр ще завантажується…'); return; }
+  idx = i;
+  const t = queue[idx];
+  player.loadVideoById(t.id);
+  mediaSession(t); updateNow(); markRows();
+}
+function next() {
+  if (!queue.length) return;
+  if (shuffle && queue.length > 1) { let n; do { n = Math.random() * queue.length | 0; } while (n === idx); return playAt(n); }
+  if (idx + 1 < queue.length) return playAt(idx + 1);
+  if (repeat === 1) return playAt(0);
+  if (playerReady) player.stopVideo();
+  idx = -1; updateNow(); markRows();
+}
+function prev() {
+  if (!queue.length) return;
+  if (playerReady && player.getCurrentTime() > 3) { player.seekTo(0, true); return; }
+  playAt(idx > 0 ? idx - 1 : queue.length - 1);
+}
+function togglePlay() {
+  if (!playerReady) return;
+  if (idx < 0) { if (queue.length) playAt(0); return; }
+  player.getPlayerState() === YT.PlayerState.PLAYING ? player.pauseVideo() : player.playVideo();
+}
+function updateNow() {
+  const t = queue[idx];
+  $('nt').textContent = t ? t.title : 'Нічого не грає';
+  $('nc').textContent = t ? t.channel : '';
+  $('pv').disabled = $('nx').disabled = !queue.length;
+}
+function tick() {
+  if (!playerReady || idx < 0) return;
+  const d = player.getDuration() || 0, c = player.getCurrentTime() || 0;
+  const s = $('seek');
+  s.max = d || 100;
+  if (!seeking) s.value = c;
+  $('tm').textContent = fmt(c) + ' / ' + fmt(d);
+}
+function mediaSession(t) {
+  if (!('mediaSession' in navigator)) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: t.title, artist: t.channel,
+      artwork: t.thumb ? [{ src: t.thumb, sizes: '480x360', type: 'image/jpeg' }] : []
+    });
+    const h = { play: () => player.playVideo(), pause: () => player.pauseVideo(), nexttrack: next, previoustrack: prev };
+    for (const k in h) { try { navigator.mediaSession.setActionHandler(k, h[k]); } catch (_) {} }
+  } catch (_) {}
+}
+
+/* ---------- Події інтерфейсу ---------- */
+$('saveCfg').onclick = async () => {
+  const cid = $('cidIn').value.trim(), sec = $('secIn').value.trim();
+  if (!/\.apps\.googleusercontent\.com$/.test(cid)) { toast('Client ID має закінчуватись на .apps.googleusercontent.com'); return; }
+  const cfg = await ytapp.getCfg();
+  if (!sec && !cfg.hasSecret) { toast('Вставте Client secret'); return; }
+  await ytapp.setCfg({ client_id: cid, client_secret: sec });
+  $('secIn').value = '';
+  cache = { likes: null, pls: null, plt: {} };
+  render();
+};
+$('cfgBtn').onclick = async () => { const c = await ytapp.getCfg(); showSetup(c.client_id); };
+$('updBtn').onclick = async () => {
+  try {
+    const u = await ytapp.checkUpdate();
+    if (!u.hasUpdate) return toast('Встановлено останню версію (' + u.current + ')');
+    if (!confirm('Є нова версія ' + u.latest + ' (зараз ' + u.current + '). Оновити?')) return;
+    toast('Завантаження оновлення…');
+    await ytapp.installUpdate({ url: u.url, name: u.name });
+    toast('Оновлення завантажено: ' + u.name);
+  } catch (e) { toast('Оновлення: ' + e.message); }
+};
+$('out').onclick = async () => { await ytapp.logout(); cache = { likes: null, pls: null, plt: {} }; curPl = null; render(); };
+$('sb').onclick = () => doSearch($('q').value);
+$('q').onkeydown = e => { if (e.key === 'Enter') doSearch($('q').value); };
+$('mo').onchange = () => lastSearch ? doSearch(lastSearch) : loadView();
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
+  view = b.dataset.v; curPl = null; lastSearch = null; setTab(); loadView();
+});
+$('pp').onclick = togglePlay;
+$('nx').onclick = next;
+$('pv').onclick = prev;
+$('sh').onclick = () => { shuffle = !shuffle; $('sh').classList.toggle('on', shuffle); };
+const RL = ['⟳', '⟳ всі', '⟳ 1'];
+$('rp').onclick = () => { repeat = (repeat + 1) % 3; $('rp').textContent = RL[repeat]; $('rp').classList.toggle('on', repeat > 0); };
+$('seek').oninput = () => { seeking = true; };
+$('seek').onchange = e => { if (playerReady) player.seekTo(+e.target.value, true); seeking = false; };
+$('vol').oninput = e => { if (playerReady) player.setVolume(+e.target.value); };
+document.addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  else if (e.key === 'ArrowRight') next();
+  else if (e.key === 'ArrowLeft') prev();
+});
+
+setTab();
+updateNow();
+render();
+</script>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+{
+  "name": "music-app",
+  "version": "1.0.0",
+  "description": "Музичний плеєр з вашими лайками та плейлистами YouTube (ПК і Android)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable",
+    "build:www": "node scripts/build-www.js",
+    "cap:sync": "npm run build:www && cap sync android"
+  },
+  "devDependencies": {
+    "electron": "^32.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.local.musicapp",
+    "productName": "Music",
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "shim-android.js"
+    ],
+    "win": {
+      "target": "portable",
+      "signAndEditExecutable": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "proektlastivka",
+        "repo": "music-app"
+      }
+    ]
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/proektlastivka/music-app.git"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.0",
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/cli": "^6.1.0",
+    "@capacitor/browser": "^6.0.0",
+    "@capacitor/preferences": "^6.0.0"
+  }
+}
