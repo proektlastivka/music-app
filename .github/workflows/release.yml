@@ -1,1 +1,59 @@
+name: Release
+
+# Новий реліз: створіть тег, наприклад v1.0.1, і запуште його.
+# Тоді GitHub Actions збере .exe (ПК) і .apk (Android) і прикріпить їх до релізу.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Версія з тега
+        shell: bash
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+      - run: npm ci
+      - run: npm run dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe
+          generate_release_notes: true
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Версія з тега в Android-застосунку
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          sed -i "s/const APP_VERSION = '[^']*'/const APP_VERSION = '$VERSION'/" shim-android.js
+      - run: npm ci
+      - run: npm run cap:sync
+      - name: Збірка APK
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleDebug
+      - name: Перейменувати APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "Music-${GITHUB_REF_NAME}.apk"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: Music-*.apk
+          generate_release_notes: true
 
