@@ -303,9 +303,39 @@ function onYouTubeIframeAPIReady() {
     events: {
       onReady: () => { playerReady = true; player.setVolume(+$('vol').value); setInterval(tick, 400); },
       onStateChange: onState,
-      onError: e => { toast('Не відтворюється (код ' + e.data + ')'); if (queue.length > 1) setTimeout(next, 1000); }
+      onError: async e => {
+        // Відео недоступне для вбудовування (101/150) або видалене (100/2/5):
+        // шукаємо іншу версію цього треку, яку можна відтворити, і ставимо її одразу після поточного.
+        const bad = queue[idx];
+        if (bad) bad.ok = false;
+        toast('Не відтворюється (код ' + e.data + '), шукаю іншу версію…');
+        const alt = await findAlt(bad);
+        if (alt) { queue.splice(idx + 1, 0, alt); toast('Знайдено іншу версію: ' + alt.title); }
+        else toast('Доступної версії не знайдено, пропускаю');
+        next();
+      }
     }
   });
+}
+// Пошук іншої версії треку, яка дозволяє вбудовування. Уже використані відео не повторюються.
+async function findAlt(t) {
+  if (!t) return null;
+  try {
+    const used = new Set(queue.map(x => x.id));
+    const j = await api('search', {
+      part: 'snippet', type: 'video', maxResults: 8, videoCategoryId: '10',
+      q: (t.title + ' ' + (t.channel || '')).slice(0, 200)
+    });
+    const ids = (j.items || []).map(i => i.id?.videoId).filter(id => id && !used.has(id));
+    if (!ids.length) return null;
+    const v = await api('videos', { part: 'snippet,status', id: ids.join(',') });
+    const ok = (v.items || []).find(x => x.status?.embeddable && x.status?.privacyStatus === 'public');
+    if (!ok) return null;
+    return {
+      id: ok.id, title: dec(ok.snippet.title), channel: dec(ok.snippet.channelTitle),
+      thumb: thumbOf(ok.snippet), ok: true, music: true
+    };
+  } catch (err) { return null; }
 }
 function onState(e) {
   const S = YT.PlayerState;
