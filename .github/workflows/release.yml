@@ -40,7 +40,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - name: Версія з тега в Android-застосунку
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
